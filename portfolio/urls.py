@@ -20,6 +20,8 @@ from .views import (
     LocationListView,
     LocationCreateView,
     LocationDetailView,
+    AchievementListView,
+    AchievementDetailView,
 )
 
 urlpatterns = [
@@ -43,4 +45,6 @@ urlpatterns = [
     path("locations/", LocationListView.as_view(), name="location-list"),
     path("locations/create/", LocationCreateView.as_view(), name="location-create"),
     path("locations/<int:pk>/", LocationDetailView.as_view(), name="location-detail"),
+    path("achievements/", AchievementListView.as_view(), name="achievement-list"),
+    path("achievements/<int:pk>/", AchievementDetailView.as_view(), name="achievement-detail"),
 ]

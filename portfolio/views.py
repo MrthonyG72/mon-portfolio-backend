@@ -1,9 +1,15 @@
+import logging
+
 from rest_framework import generics, permissions
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMultiAlternatives
+from django.utils.html import escape
+
+logger = logging.getLogger(__name__)
 
 from .models import (
     Profile,
@@ -14,6 +20,7 @@ from .models import (
     PriseDeContact,
     SocialNetwork,
     Location,
+    Achievement,
 )
 from .serializer import (
     ProfileSerializer,
@@ -24,6 +31,7 @@ from .serializer import (
     PriseDeContactSerializer,
     SocialNetworkSerializer,
     LocationSerializer,
+    AchievementSerializer,
 )
 
 
@@ -125,25 +133,76 @@ class PriseDeContactCreateView(generics.CreateAPIView):
     queryset = PriseDeContact.objects.all()
     serializer_class = PriseDeContactSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "contact"
 
     def perform_create(self, serializer):
         contact = serializer.save()
-        subject = f"[Portfolio] Nouveau message : {contact.object}"
-        message = (
-            f"Nom : {contact.full_name}\n"
-            f"Email : {contact.email}\n\n"
-            f"Message :\n{contact.message}"
+        subject = f"[Portfolio] {contact.object}"
+        text_body = (
+            f"Nouveau message reçu depuis ton portfolio\n"
+            f"{'=' * 44}\n\n"
+            f"Nom    : {contact.full_name}\n"
+            f"Email  : {contact.email}\n"
+            f"Objet  : {contact.object}\n\n"
+            f"Message :\n{contact.message}\n\n"
+            f"---\n"
+            f"Astuce : clique directement sur « Répondre » pour écrire à {contact.email}."
         )
+        html_message = escape(contact.message).replace("\n", "<br>")
+        html_body = f"""
+        <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #0e0e11; color: #f4f4f5; border-radius: 8px; overflow: hidden; border: 1px solid #26262c;">
+          <div style="padding: 24px 28px; background: #050507; border-bottom: 2px solid #f9861a;">
+            <p style="margin: 0; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; color: #f9861a; font-weight: 700;">Portfolio · Nouveau contact</p>
+            <h2 style="margin: 8px 0 0; font-size: 20px; font-weight: 600; color: #ffffff;">{escape(contact.object)}</h2>
+          </div>
+          <div style="padding: 24px 28px;">
+            <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+              <tr>
+                <td style="padding: 6px 0; color: #a1a1aa; font-size: 13px; width: 90px;">Expéditeur</td>
+                <td style="padding: 6px 0; color: #ffffff; font-size: 14px; font-weight: 600;">{escape(contact.full_name)}</td>
+              </tr>
+              <tr>
+                <td style="padding: 6px 0; color: #a1a1aa; font-size: 13px;">Email</td>
+                <td style="padding: 6px 0; font-size: 14px;"><a href="mailto:{escape(contact.email)}" style="color: #f9861a; text-decoration: none;">{escape(contact.email)}</a></td>
+              </tr>
+            </table>
+            <div style="padding: 18px 20px; background: #16161b; border-left: 3px solid #f9861a; border-radius: 4px; color: #e4e4e7; font-size: 14px; line-height: 1.65;">
+              {html_message}
+            </div>
+            <p style="margin: 22px 0 0; font-size: 12px; color: #71717a;">
+              Clique simplement sur <strong>Répondre</strong> dans Gmail pour répondre directement à {escape(contact.full_name)}.
+            </p>
+          </div>
+        </div>
+        """
+
         from_email = getattr(settings, "DEFAULT_FROM_EMAIL", None)
         recipient = getattr(settings, "CONTACT_RECIPIENT_EMAIL", None) or from_email
+        backend = getattr(settings, "EMAIL_BACKEND", "")
+        uses_smtp = backend.endswith("smtp.EmailBackend")
+
+        if uses_smtp and (not settings.EMAIL_HOST_USER or not settings.EMAIL_HOST_PASSWORD):
+            logger.warning(
+                "Email non envoyé : EMAIL_HOST_USER ou EMAIL_HOST_PASSWORD manquant (message #%s enregistré en base).",
+                contact.id,
+            )
+            return
 
         if from_email and recipient:
             try:
-                send_mail(subject, message, from_email, [recipient], fail_silently=True)
+                email = EmailMultiAlternatives(
+                    subject=subject,
+                    body=text_body,
+                    from_email=from_email,
+                    to=[recipient],
+                    reply_to=[contact.email],
+                )
+                email.attach_alternative(html_body, "text/html")
+                email.send(fail_silently=False)
             except Exception:
-                # On ignore les erreurs d'envoi d'email côté API,
-                # le message reste tout de même stocké en base.
-                pass
+                # On journalise l'erreur SMTP sans bloquer l'API : le message reste stocké en base.
+                logger.exception("Échec de l'envoi de l'email de contact #%s", contact.id)
 
 
 @extend_schema(tags=["Contacts"])
@@ -195,3 +254,19 @@ class LocationDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Location.objects.all()
     serializer_class = LocationSerializer
     permission_classes = [permissions.AllowAny]
+
+
+# Achievements (Diplômes, trophées & certificats hackathons)
+@extend_schema(tags=["Achievements"])
+class AchievementListView(generics.ListAPIView):
+    queryset = Achievement.objects.all()
+    serializer_class = AchievementSerializer
+    permission_classes = [permissions.AllowAny]
+
+
+@extend_schema(tags=["Achievements"])
+class AchievementDetailView(generics.RetrieveUpdateDestroyAPIView):
+    queryset = Achievement.objects.all()
+    serializer_class = AchievementSerializer
+    permission_classes = [permissions.AllowAny]
+

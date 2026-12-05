@@ -1,6 +1,16 @@
 from django.contrib import admin
 from django.utils.html import mark_safe
-from .models import Profile, Skill, Project, Experience, Service, PriseDeContact, SocialNetwork, Location
+from .models import (
+    Profile,
+    Skill,
+    Project,
+    Experience,
+    Service,
+    PriseDeContact,
+    SocialNetwork,
+    Location,
+    Achievement,
+)
 
 
 @admin.register(Profile)
@@ -84,3 +94,21 @@ class SocialNetworkAdmin(admin.ModelAdmin):
 @admin.register(Location)
 class LocationAdmin(admin.ModelAdmin):
     list_display = ("city", "country", "latitude", "longitude")
+
+
+@admin.register(Achievement)
+class AchievementAdmin(admin.ModelAdmin):
+    list_display = ("title", "category", "badge", "year", "order", "image_preview")
+    list_editable = ("order",)
+    list_filter = ("category", "year")
+    search_fields = ("title", "issuer", "badge", "description")
+    ordering = ("order", "-year")
+
+    @admin.display(description="Aperçu")
+    def image_preview(self, obj):
+        if obj.image:
+            return mark_safe(
+                f'<img src="{obj.image.url}" width="80" height="60" style="object-fit:cover;border-radius:4px;" />'
+            )
+        return "-"
+

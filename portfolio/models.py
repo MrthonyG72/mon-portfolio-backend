@@ -76,11 +76,11 @@ class Experience(models.Model):
         blank=True,
     )
     start_date = models.DateField(verbose_name="Start date")
-    end_date = models.DateField(verbose_name="End date")
-    role = models.CharField(max_length=30, verbose_name="Role")
-    company_name = models.CharField(max_length=30, verbose_name="Company name")
-    description = models.TextField(verbose_name="Description")  # TextField au lieu de CharField
-    contract_type = models.CharField(max_length=30, verbose_name="Contract type")
+    end_date = models.DateField(verbose_name="End date", blank=True, null=True)
+    role = models.CharField(max_length=140, verbose_name="Role")
+    company_name = models.CharField(max_length=140, verbose_name="Company name")
+    description = models.TextField(verbose_name="Description")
+    contract_type = models.CharField(max_length=60, verbose_name="Contract type", blank=True)
     
     def __str__(self):
         return f"{self.role} at {self.company_name}"
@@ -98,10 +98,10 @@ class Service(models.Model):
         null=True,
         blank=True
     )
-    name = models.CharField(max_length=80, verbose_name="Nom du service")
+    name = models.CharField(max_length=100, verbose_name="Nom du service")
     details = models.TextField(verbose_name="Détails")
-    service_type = models.CharField(max_length=30, verbose_name="Type de service")
-    tools = models.CharField(max_length=100, verbose_name="Outils")
+    service_type = models.CharField(max_length=60, verbose_name="Type de service")
+    tools = models.CharField(max_length=255, verbose_name="Outils")
     icon = models.ImageField(upload_to="services/", verbose_name="Icône du service", blank=True, null=True)
     icon_class = models.CharField(max_length=80, verbose_name="Classe CSS icône (ex: icon-laptop2)", blank=True) 
     
@@ -115,8 +115,8 @@ class Service(models.Model):
 
 class PriseDeContact(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="User", related_name="contacts_recus", null=True, blank=True)
-    full_name = models.CharField(max_length=70, verbose_name="Full name")
-    object = models.CharField(max_length=30, verbose_name="Object")
+    full_name = models.CharField(max_length=100, verbose_name="Full name")
+    object = models.CharField(max_length=120, verbose_name="Object")
     email = models.EmailField(verbose_name="Email")  # EmailField au lieu de CharField
     message = models.TextField(verbose_name="Message")
     creation_date = models.DateTimeField(auto_now_add=True, verbose_name="Creation date")
@@ -168,3 +168,33 @@ class Location(models.Model):
     class Meta:
         verbose_name = "Location"
         verbose_name_plural = "Locations"
+
+
+class Achievement(models.Model):
+    CATEGORY_CHOICES = [
+        ("diplome", "Diplôme"),
+        ("trophee", "Trophée"),
+        ("hackathon", "Hackathon"),
+        ("certification", "Certification"),
+    ]
+
+    title = models.CharField(max_length=160, verbose_name="Titre")
+    subtitle = models.CharField(max_length=200, verbose_name="Sous-titre", blank=True)
+    issuer = models.CharField(max_length=200, verbose_name="Organisme / Institution", blank=True)
+    date_label = models.CharField(max_length=60, verbose_name="Date affichée", blank=True)
+    year = models.PositiveIntegerField(default=2026, verbose_name="Année")
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default="hackathon", verbose_name="Catégorie")
+    badge = models.CharField(max_length=80, verbose_name="Distinction / Badge", blank=True)
+    reference = models.CharField(max_length=80, verbose_name="Référence / Numéro", blank=True)
+    description = models.TextField(verbose_name="Description", blank=True)
+    image = models.ImageField(upload_to="achievements/", verbose_name="Image du diplôme / trophée / certificat", blank=True, null=True)
+    order = models.PositiveIntegerField(default=0, verbose_name="Ordre d'affichage")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Achievement"
+        verbose_name_plural = "Achievements"
+        ordering = ["order", "-year", "title"]
+
+    def __str__(self):
+        return f"{self.title} ({self.year})"

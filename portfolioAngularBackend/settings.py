@@ -17,6 +17,24 @@ import os
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def _load_dotenv(env_path: Path) -> None:
+    """Charge les variables d'un fichier .env local sans écraser l'environnement Render."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key:
+            os.environ.setdefault(key, value)
+
+
+_load_dotenv(BASE_DIR / ".env")
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
@@ -136,6 +154,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -144,8 +163,11 @@ AUTH_USER_MODEL = "utilisateur.Utilisateur"
 # Add REST framework schema settings
 REST_FRAMEWORK = {
     'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.AllowAny', # Ou tes réglages habituels
-    ]
+        'rest_framework.permissions.AllowAny',
+    ],
+    'DEFAULT_THROTTLE_RATES': {
+        'contact': os.environ.get("CONTACT_THROTTLE_RATE", "5/hour"),
+    },
 }
 
 SPECTACULAR_SETTINGS = {
@@ -154,21 +176,41 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
 }
 
-# CORS: autoriser le frontend Angular (dev)
+# CORS: autoriser le frontend Angular (prod + dev local)
 CORS_ALLOWED_ORIGINS = [
+    "https://anzouangomisthony.vercel.app",
     "https://mon-portfolio-frontend.vercel.app",
+    "http://localhost:4200",
+    "http://127.0.0.1:4200",
 ]
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
 
-# Email / SMTP configuration
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+# Email / SMTP configuration (Gmail par défaut)
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend"
+)
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True") == "True"
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "noreply@example.com")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").strip().lower() in ("true", "1", "yes")
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "False").strip().lower() in ("true", "1", "yes")
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "").strip()
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "").replace(" ", "").strip()
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL",
+    f"Portfolio Anzouan <{EMAIL_HOST_USER}>" if EMAIL_HOST_USER else "anzouangomisthony@gmail.com",
+)
 
-# Adresse qui recevra les messages du formulaire de contact
-CONTACT_RECIPIENT_EMAIL = os.environ.get("CONTACT_RECIPIENT_EMAIL", EMAIL_HOST_USER or DEFAULT_FROM_EMAIL)
+# Adresse Gmail qui recevra les messages du formulaire de contact
+CONTACT_RECIPIENT_EMAIL = os.environ.get(
+    "CONTACT_RECIPIENT_EMAIL", EMAIL_HOST_USER or "anzouangomisthony@gmail.com"
+).strip()
+
+# Vérification DNS/MX du domaine de l'adresse email soumise via le formulaire de contact
+CONTACT_VERIFY_EMAIL_MX = os.environ.get("CONTACT_VERIFY_EMAIL_MX", "True").strip().lower() in (
+    "true",
+    "1",
+    "yes",
+)
+
